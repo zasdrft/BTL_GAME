@@ -1,0 +1,279 @@
+// BTL GAME - Demo logic (client-side only)
+// Important: This is a demo prototype. No real-money transfers.
+// Author: ChatGPT demo for Zain
+
+// --- Simple user system using localStorage ---
+const usersKey = "btl_users";
+const currentUserKey = "btl_current";
+
+function loadUsers(){
+  return JSON.parse(localStorage.getItem(usersKey)||"{}");
+}
+function saveUsers(u){ localStorage.setItem(usersKey, JSON.stringify(u)); }
+function setCurrent(username){ localStorage.setItem(currentUserKey, username); }
+function getCurrent(){ return localStorage.getItem(currentUserKey); }
+function logoutCurrent(){ localStorage.removeItem(currentUserKey); }
+
+function ensureUser(username){
+  const u = loadUsers();
+  if(!u[username]){
+    u[username] = {password:"", balance:100, joinedRooms:[], name:username}; // starter coins
+    saveUsers(u);
+  }
+}
+
+// UI refs
+const userArea = document.getElementById('user-area');
+const authSection = document.getElementById('auth-section');
+const lobby = document.getElementById('lobby');
+const messages = document.getElementById('messages');
+const msgLog = document.getElementById('msgLog');
+const roomsEl = document.getElementById('rooms');
+const playerBalanceEl = document.getElementById('player-balance');
+const bankBalanceEl = document.getElementById('bank-balance');
+
+let bankAccount = {balance: 0};
+
+// create 4 rooms
+const rooms = [
+  {id:1, name:"کمرہ 1", players:[]},
+  {id:2, name:"کمرہ 2", players:[]},
+  {id:3, name:"کمرہ 3", players:[]},
+  {id:4, name:"کمرہ 4", players:[]},
+];
+
+function renderRooms(){
+  roomsEl.innerHTML="";
+  rooms.forEach(r=>{
+    const div = document.createElement('div'); div.className="room";
+    div.innerHTML = `<h4>${r.name}</h4>
+      <div class="meta">کھلاڑی: <span id="players-${r.id}">${r.players.join(", ") || "-"}</span></div>
+      <div style="margin-top:8px;">
+        <input type="number" placeholder="شرکت رقم" id="stake-${r.id}" min="1" style="width:110px" />
+        <button data-room="${r.id}" class="joinBtn">شرکت کریں</button>
+        <button data-room="${r.id}" class="leaveBtn">چھوڑ دیں</button>
+      </div>`;
+    roomsEl.appendChild(div);
+  });
+
+  // bind join buttons
+  document.querySelectorAll('.joinBtn').forEach(b=>{
+    b.onclick = ()=> {
+      const roomId = +b.dataset.room;
+      const stake = parseInt(document.getElementById('stake-'+roomId).value||"0");
+      joinRoom(roomId, stake);
+    }
+  });
+  document.querySelectorAll('.leaveBtn').forEach(b=>{
+    b.onclick = ()=> {
+      const roomId = +b.dataset.room;
+      leaveRoom(roomId);
+    }
+  });
+}
+
+function logMsg(text){
+  const p = document.createElement('div');
+  p.textContent = `${new Date().toLocaleTimeString()} — ${text}`;
+  msgLog.prepend(p);
+  messages.classList.remove('hidden');
+}
+
+// join room with stake (virtual)
+function joinRoom(roomId, stake){
+  const cur = getCurrent();
+  if(!cur){ alert("پہلے لاگ ان کریں"); return; }
+  const users = loadUsers();
+  const me = users[cur];
+  if(stake<=0 || isNaN(stake)){ alert("صحیح رقم درج کریں"); return; }
+  if(me.balance < stake){ alert("بیلنس ناکافی ہے"); return; }
+  // deduct stake and record player with stake
+  me.balance -= stake;
+  // store as "username:stake"
+  const playerToken = `${cur}(${stake})`;
+  const room = rooms.find(r=>r.id===roomId);
+  // prevent multiple joins by same user in same room
+  if(room.players.some(p=>p.startsWith(cur+"("))) { alert("آپ پہلے ہی اس کمرے میں ہیں"); return; }
+  room.players.push(playerToken);
+  users[cur] = me; saveUsers(users);
+  renderRooms();
+  updateUI();
+  logMsg(`${cur} نے ${room.name} میں ${stake} ورچوئل جمع کیے`);
+}
+
+function leaveRoom(roomId){
+  const cur = getCurrent();
+  if(!cur){ alert("پہلے لاگ ان کریں"); return; }
+  const users = loadUsers();
+  const me = users[cur];
+  const room = rooms.find(r=>r.id===roomId);
+  const idx = room.players.findIndex(p=>p.startsWith(cur+"("));
+  if(idx===-1){ alert("آپ اس کمرے میں نہیں ہیں"); return; }
+  // refund stake half (demo rule) or full? We'll refund full to keep simple
+  const token = room.players[idx];
+  const stake = parseInt(token.match(/\((\d+)\)/)[1]);
+  me.balance += stake; // refund
+  room.players.splice(idx,1);
+  users[cur]=me; saveUsers(users);
+  renderRooms();
+  updateUI();
+  logMsg(`${cur} نے ${room.name} چھوڑ دیا اور ${stake} واپس ملا`);
+}
+
+// Start round: randomly pick a room where "pari" lands
+function startRound(){
+  const anyPlayers = rooms.some(r=>r.players.length>0);
+  if(!anyPlayers){ alert("کم از کم ایک کھلاڑی کسی کمرے میں ہونا چاہیے"); return; }
+  const randIndex = Math.floor(Math.random()*rooms.length);
+  const chosenRoom = rooms[randIndex];
+  // "pari" landed in chosenRoom
+  logMsg(`پارِی ${chosenRoom.name} میں گئی!`);
+  // For players in chosen room: double their stake
+  const users = loadUsers();
+  chosenRoom.players.forEach(token=>{
+    const match = token.match(/^(.+)\((\d+)\)$/);
+    const uname = match[1], stake = parseInt(match[2]);
+    const reward = stake * 2;
+    users[uname].balance += reward;
+    logMsg(`${uname} جیت گیا! ${stake} → ${reward} ورچوئل`);
+  });
+  // For players in other rooms: a portion moves to bank (site owner)
+  rooms.forEach(r=>{
+    if(r.id === chosenRoom.id) return;
+    // collect small fee from each player: e.g., 50% of stake moves to bank (demo)
+    r.players.forEach(token=>{
+      const match = token.match(/^(.+)\((\d+)\)$/);
+      const uname = match[1], stake = parseInt(match[2]);
+      const toBank = Math.floor(stake * 0.6); // 60% move to bank (demo)
+      const refund = stake - toBank;
+      users[uname].balance += refund; // give back remainder
+      bankAccount.balance += toBank;
+      logMsg(`${uname} کا ${toBank} بینک ہوگیا، ${refund} واپس ملا`);
+    });
+    // clear players from that room (round completed)
+    r.players = [];
+  });
+  // clear chosen room players too (they were rewarded)
+  chosenRoom.players = [];
+  saveUsers(users);
+  renderRooms();
+  updateUI();
+}
+
+// Car game demo
+function startCarGame(){
+  const cur = getCurrent();
+  if(!cur){ alert("لاگ ان کریں"); return; }
+  const stake = parseInt(document.getElementById('carStake').value||"0");
+  if(stake<=0){ alert("سہی داؤ لگائیں"); return; }
+  const users = loadUsers();
+  if(users[cur].balance < stake){ alert("بیلنس ناکافی"); return; }
+  users[cur].balance -= stake;
+  // decide winner randomly (50/50)
+  const win = Math.random() < 0.5 ? cur : "bot";
+  if(win === cur){
+    const reward = stake * 2;
+    users[cur].balance += reward;
+    logMsg(`${cur} نے کار وار جیت لیا! انعام: ${reward}`);
+    document.getElementById('carResult').textContent = `آپ جیت گئے! انعام: ${reward}`;
+  } else {
+    // lost: stake goes to bank in demo
+    bankAccount.balance += stake;
+    logMsg(`${cur} ہار گیا۔ ${stake} بینک میں گیا`);
+    document.getElementById('carResult').textContent = `آپ ہار گئے۔`;
+  }
+  saveUsers(users);
+  updateUI();
+}
+
+// Deposit (Demo simulating JazzCash)
+function depositDemo(){
+  const cur = getCurrent();
+  if(!cur){ alert("لاگ ان کریں"); return; }
+  const amt = parseInt(document.getElementById('depositAmount').value||"0");
+  if(amt<=0){ alert("رقم درج کریں"); return; }
+  const users = loadUsers();
+  // In real system: redirect to JazzCash checkout. Here: directly add
+  users[cur].balance += amt;
+  saveUsers(users);
+  logMsg(`${cur} نے JazzCash (Demo) سے ${amt} جمع کیے`);
+  updateUI();
+}
+
+// UI updates
+function updateUI(){
+  const cur = getCurrent();
+  if(cur){
+    const users = loadUsers();
+    const me = users[cur];
+    userArea.innerHTML = `<span>${cur} — ${me.balance} 💰 <button id="logoutBtn">لاگ آؤٹ</button></span>`;
+    document.getElementById('logoutBtn').onclick = ()=>{
+      logoutCurrent(); showAuth();
+    };
+    playerBalanceEl.textContent = me.balance;
+  } else {
+    userArea.innerHTML = '';
+    playerBalanceEl.textContent = "0";
+  }
+  bankBalanceEl.textContent = bankAccount.balance;
+  // players lists
+  rooms.forEach(r=>{
+    const el = document.getElementById('players-'+r.id);
+    if(el) el.textContent = r.players.join(", ") || "-";
+  });
+}
+
+// Show lobby or auth
+function showAuth(){ authSection.classList.remove('hidden'); lobby.classList.add('hidden'); messages.classList.add('hidden'); }
+function showLobby(){ authSection.classList.add('hidden'); lobby.classList.remove('hidden'); messages.classList.remove('hidden'); }
+
+// Initial bind
+document.getElementById('loginBtn').onclick = ()=>{
+  const u = document.getElementById('username').value.trim();
+  const p = document.getElementById('password').value;
+  if(!u || !p){ alert("نام اور پاس ورڈ درج کریں"); return; }
+  const users = loadUsers();
+  if(users[u] && users[u].password === p){
+    setCurrent(u); updateUI(); renderRooms(); showLobby();
+    logMsg(`${u} لاگ ان ہوا`);
+  } else { alert("یوزر/پاس درست نہیں۔ رجسٹر کریں اگر پہلی بار ہیں"); }
+};
+document.getElementById('registerBtn').onclick = ()=>{
+  const u = document.getElementById('username').value.trim();
+  const p = document.getElementById('password').value;
+  if(!u || !p){ alert("نام اور پاس ورڈ درج کریں"); return; }
+  const users = loadUsers();
+  if(users[u]){ alert("یہ یوزرنیم پہلے موجود ہے"); return; }
+  users[u] = {password:p, balance:150, joinedRooms:[], name:u}; // starter bonus
+  saveUsers(users);
+  setCurrent(u); updateUI(); renderRooms(); showLobby();
+  logMsg(`${u} نے رجسٹر کیا اور 150 ورچوئل کوائنز پائے`);
+};
+
+document.getElementById('startRoundBtn').onclick = startRound;
+document.getElementById('depositBtn').onclick = depositDemo;
+document.getElementById('carStartBtn').onclick = startCarGame;
+document.getElementById('leaveAllBtn').onclick = ()=>{
+  const cur = getCurrent(); if(!cur){ alert("لاگ ان کریں"); return; }
+  rooms.forEach(r=>{
+    const idx = r.players.findIndex(p=>p.startsWith(cur+"("));
+    if(idx!==-1){
+      const token = r.players[idx];
+      const stake = parseInt(token.match(/\((\d+)\)/)[1]);
+      const users = loadUsers(); users[cur].balance += stake; saveUsers(users);
+      r.players.splice(idx,1);
+    }
+  });
+  renderRooms(); updateUI();
+  logMsg(`${cur} نے سب کمروں سے باہر آ گیا اور اپنے پیسے واپس لے لیے`);
+};
+
+// On load
+(function init(){
+  renderRooms();
+  const cur = getCurrent();
+  if(cur) { showLobby(); }
+  else { showAuth(); }
+  updateUI();
+  logMsg("BTL GAME Demo تیار ہے — کھیل شروع کریں!");
+})();
