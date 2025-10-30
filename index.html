@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Batting Sand - Interactive Sand Simulator</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>Batting Sand</h1>
+            <p class="subtitle">Interactive Sand Physics Simulator</p>
+        </header>
+
+        <div class="canvas-container">
+            <canvas id="sandCanvas"></canvas>
+            <div class="controls">
+                <div class="control-group">
+                    <label for="brushSize">Brush Size</label>
+                    <input type="range" id="brushSize" min="1" max="20" value="5">
+                    <span id="brushSizeValue">5</span>
+                </div>
+                <div class="control-group">
+                    <label for="sandColor">Sand Color</label>
+                    <select id="sandColor">
+                        <option value="#f4a460">Sandy Brown</option>
+                        <option value="#daa520">Golden</option>
+                        <option value="#8b4513">Dark Brown</option>
+                        <option value="#ff6347">Red</option>
+                        <option value="#4169e1">Blue</option>
+                        <option value="#32cd32">Green</option>
+                        <option value="#9370db">Purple</option>
+                    </select>
+                </div>
+                <div class="control-group">
+                    <label for="gravity">Gravity</label>
+                    <input type="range" id="gravity" min="1" max="10" value="5">
+                    <span id="gravityValue">5</span>
+                </div>
+                <button id="clearBtn" class="btn">Clear Canvas</button>
+                <button id="pauseBtn" class="btn">Pause</button>
+            </div>
+        </div>
+
+        <div class="info-section">
+            <h2>How to Use</h2>
+            <div class="info-grid">
+                <div class="info-card">
+                    <h3>Draw Sand</h3>
+                    <p>Click and drag on the canvas to create sand particles</p>
+                </div>
+                <div class="info-card">
+                    <h3>Adjust Settings</h3>
+                    <p>Change brush size, color, and gravity to customize your experience</p>
+                </div>
+                <div class="info-card">
+                    <h3>Watch Physics</h3>
+                    <p>See realistic sand physics as particles fall and interact</p>
+                </div>
+                <div class="info-card">
+                    <h3>Clear & Reset</h3>
+                    <p>Use the clear button to start fresh or pause to freeze motion</p>
+                </div>
+            </div>
+        </div>
+
+        <footer>
+            <p>&copy; 2025 Batting Sand Simulator. Created with passion for physics.</p>
+        </footer>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>
